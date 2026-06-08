@@ -1,0 +1,154 @@
+# ====================================================================
+# ClamAV — official clamav/clamav image
+# --------------------------------------------------------------------
+# The official image (Cisco-Talos) runs the freshclam daemon AND clamd
+# inside the same container, so there is NO need for a freshclam init
+# container / sidecar. The signature database lives in /var/lib/clamav
+# and is updated automatically based on FRESHCLAM_CHECKS.
+# ref: https://docs.clamav.net/manual/Installing/Docker.html
+# ====================================================================
+
+nameOverride: ""
+fullnameOverride: "clamav"
+
+# ----- namespace -----
+# create=true lets the chart create the namespace.
+# Set to false if your platform (e.g. ArgoCD) already manages it.
+namespace:
+  name: clamav-dev-ns
+  create: true
+
+replicaCount: 1
+
+# ----- image -----
+image:
+  # Official image from Cisco-Talos (Docker Hub) — no third-party fork.
+  repository: clamav/clamav
+  # Use a feature tag (ships with a preloaded DB) per the docs; the
+  # in-container freshclam keeps it updated afterwards.
+  # Avoid latest/stable in prod so you control the feature release.
+  tag: "1.4"
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+# Container timezone.
+timezone: "Asia/Bangkok"
+
+serviceAccount:
+  create: true
+  automount: true
+  name: ""
+  annotations: {}
+
+service:
+  type: ClusterIP
+  port: 3310
+
+# ----- entrypoint env (official image) -----
+# Controls the daemons started inside the container.
+# See the docs section "Controlling the container".
+env:
+  # How many times per day freshclam checks for DB updates (24 = ~hourly).
+  # This is what prevents the "virus database is older than 7 days" warning.
+  FRESHCLAM_CHECKS: "24"
+  # Seconds to wait for clamd to become ready before the entrypoint fails.
+  # The first load of the DB into RAM can take a while.
+  CLAMD_STARTUP_TIMEOUT: "1800"
+  # Disable the milter daemon (not used).
+  CLAMAV_NO_MILTERD: "true"
+
+# Extra env entries as a raw list ([]v1.EnvVar).
+extraEnv: []
+
+# ----- clamd.conf override -----
+# When overrideConfig=true, only /etc/clamav/clamd.conf is replaced
+# (freshclam.conf keeps the image default).
+# Set to false to use the image defaults entirely (TCP 3310 is already on).
+clamd:
+  overrideConfig: true
+  config: |
+    LogTime yes
+    LogClean no
+    LogVerbose no
+    DatabaseDirectory /var/lib/clamav
+    TCPSocket 3310
+    TCPAddr 0.0.0.0
+    LocalSocket /tmp/clamd.sock
+    # Allow larger streamed/uploaded files (default 25M is small).
+    StreamMaxLength 1000M
+    MaxThreads 4
+    # clamd drops privileges to the clamav user itself
+    # (the /init entrypoint starts as root).
+    User clamav
+    # Reduce the RAM spike during DB reload (limited dev RAM) at the cost
+    # of pausing scans briefly while the DB reloads.
+    ConcurrentDatabaseReload no
+    Foreground yes
+
+# ----- resources -----
+# The official docs recommend ~4GB: clamd loads the signature DB (~1.2GB+)
+# into RAM, and scanning/reloading needs more on top of that.
+resources:
+  requests:
+    cpu: 250m
+    memory: 2Gi
+  limits:
+    cpu: "1"
+    memory: 4Gi
+
+# ----- securityContext -----
+# The /init entrypoint needs root briefly to chown /var/lib/clamav, then
+# drops to the clamav user (configured in clamd.conf), so we do not enforce
+# runAsNonRoot here.
+# For true rootless, use the image entrypoint /init-unprivileged and set
+# runAsUser to the clamav user's uid (see NOTES.txt).
+securityContext:
+  allowPrivilegeEscalation: false
+  seccompProfile:
+    type: RuntimeDefault
+
+podSecurityContext: {}
+
+# ----- probes -----
+# On first start clamd must load the DB into RAM (and may wait for the first
+# freshclam run), so the startup probe allows ~10 minutes.
+# Uses the image's own clamdcheck.sh (Alpine has no bash and maybe no nc).
+startupProbe:
+  enabled: true
+  failureThreshold: 60
+  periodSeconds: 10
+  timeoutSeconds: 5
+readinessProbe:
+  enabled: true
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+livenessProbe:
+  enabled: true
+  periodSeconds: 30
+  timeoutSeconds: 5
+  failureThreshold: 5
+
+# ----- scan data volume -----
+# Mount the folder/PVC you want to scan as read-only at /scandata, then run:
+#   kubectl exec ... -- clamdscan --multiscan --fdpass -i /scandata/<path>
+scanData:
+  enabled: true
+  mountPath: /scandata
+  readOnly: true
+  nfs:
+    server: "10.104.9.121"
+    path: "/data"
+
+# ----- escape hatches -----
+extraVolumes: []
+extraVolumeMounts: []
+initContainers: []
+extraContainers: []
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+podAnnotations: {}
+podLabels: {}

@@ -1,0 +1,30 @@
+ClamAV installed (official image {{ include "clamav.image" . }})
+namespace: {{ include "clamav.namespace" . }}
+
+Notes about the official image:
+- It runs the freshclam daemon AND clamd in one container, so the DB updates
+  automatically (FRESHCLAM_CHECKS={{ .Values.env.FRESHCLAM_CHECKS }} times/day).
+  No freshclam init container / sidecar / cronjob is needed.
+- On first start clamd must load the signature DB into RAM (and may wait for the
+  first freshclam run), which can take several minutes.
+  Watch progress: kubectl logs -n {{ include "clamav.namespace" . }} deploy/{{ include "clamav.fullname" . }} -f
+
+Check status:
+  kubectl get pods -n {{ include "clamav.namespace" . }} -l app.kubernetes.io/instance={{ .Release.Name }}
+  kubectl exec -n {{ include "clamav.namespace" . }} deploy/{{ include "clamav.fullname" . }} -- clamdcheck.sh
+  kubectl exec -n {{ include "clamav.namespace" . }} deploy/{{ include "clamav.fullname" . }} -- sigtool --info /var/lib/clamav/daily.cld | head
+
+{{- if .Values.scanData.enabled }}
+
+Scanning files (NFS {{ .Values.scanData.nfs.server }}:{{ .Values.scanData.nfs.path }} mounted read-only at {{ .Values.scanData.mountPath }}):
+  # Scan a specific path (fast, only prints infected files)
+  kubectl exec -n {{ include "clamav.namespace" . }} deploy/{{ include "clamav.fullname" . }} -- \
+    clamdscan --multiscan --fdpass -i {{ .Values.scanData.mountPath }}/<your-folder>
+
+  # Test with EICAR (the standard antivirus test file): drop it in a mounted folder and scan.
+{{- end }}
+
+Rootless (hardening) — to run as a true non-root user:
+  Use the image entrypoint /init-unprivileged and set securityContext.runAsUser
+  to the clamav user's uid.
+  See https://docs.clamav.net/manual/Installing/Docker.html (non-root section).

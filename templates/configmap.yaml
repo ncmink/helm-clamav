@@ -1,0 +1,12 @@
+{{- if .Values.clamd.overrideConfig }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "clamav.fullname" . }}-config
+  namespace: {{ include "clamav.namespace" . }}
+  labels:
+    {{- include "clamav.labels" . | nindent 4 }}
+data:
+  clamd.conf: |
+    {{- .Values.clamd.config | nindent 4 }}
+{{- end }}

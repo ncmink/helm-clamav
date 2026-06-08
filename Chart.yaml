@@ -1,0 +1,25 @@
+apiVersion: v2
+name: clamav
+description: |
+  ClamAV antivirus (clamd) Helm chart using the official clamav/clamav image
+  (Cisco-Talos), which runs the freshclam daemon and clamd in a single
+  container (the signature DB updates automatically). Supports mounting a
+  volume to scan (e.g. NFS) and configuring a custom namespace.
+type: application
+version: 0.2.0
+appVersion: "1.4"
+home: https://github.com/ncmink/helm-clamav
+sources:
+  - https://github.com/ncmink/helm-clamav
+  - https://github.com/Cisco-Talos/clamav-docker
+icon: https://raw.githubusercontent.com/Cisco-Talos/clamav/main/logo.png
+keywords:
+  - clamav
+  - antivirus
+  - security
+  - clamd
+maintainers:
+  - name: napisoot
+    url: https://github.com/ncmink
+annotations:
+  licenses: MIT
