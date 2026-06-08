@@ -23,7 +23,7 @@ namespace.
 ## Install
 
 ```bash
-helm install clamav ./helm-clamav -n clamav-dev-ns --create-namespace
+helm install clamav ./helm-clamav -n clamav --create-namespace
 ```
 
 Or with custom values:
@@ -43,10 +43,10 @@ The `startupProbe` allows up to ~10 minutes by default.
 | `image.repository` | `clamav/clamav` | Official image (no third-party fork). |
 | `image.tag` | `"1.4"` | Feature tag (ships a preloaded DB). |
 | `image.pullPolicy` | `IfNotPresent` | Pull policy. |
-| `namespace.name` | `clamav-dev-ns` | Namespace for all resources. |
+| `namespace.name` | `clamav` | Namespace for all resources. |
 | `namespace.create` | `true` | Whether the chart creates the namespace. |
 | `replicaCount` | `1` | Number of replicas. |
-| `timezone` | `Asia/Bangkok` | `TZ` env value. |
+| `timezone` | `UTC` | `TZ` env value. |
 | `service.type` | `ClusterIP` | Service type. |
 | `service.port` | `3310` | clamd TCP port. |
 | `env.FRESHCLAM_CHECKS` | `"24"` | DB update checks per day (~hourly). |
@@ -59,10 +59,10 @@ The `startupProbe` allows up to ~10 minutes by default.
 | `securityContext` | seccomp + no privesc | Container security context. |
 | `podSecurityContext` | `{}` | Pod security context. |
 | `startupProbe` / `readinessProbe` / `livenessProbe` | enabled | Use `clamdcheck.sh`. |
-| `scanData.enabled` | `true` | Mount a volume to scan. |
+| `scanData.enabled` | `false` | Mount a volume to scan. |
 | `scanData.mountPath` | `/scandata` | Where the scan volume is mounted. |
 | `scanData.readOnly` | `true` | Mount read-only. |
-| `scanData.nfs.server` / `scanData.nfs.path` | `10.104.9.121` / `/data` | NFS source. |
+| `scanData.nfs.server` / `scanData.nfs.path` | `nfs.example.local` / `/export/scan-data` | NFS source. |
 | `nodeSelector` / `tolerations` / `affinity` | `{}` | Scheduling. |
 
 ### Scanning files
@@ -70,16 +70,61 @@ The `startupProbe` allows up to ~10 minutes by default.
 Mount the data you want to scan with `scanData`, then:
 
 ```bash
-kubectl exec -n clamav-dev-ns deploy/clamav -- \
+kubectl exec -n clamav deploy/clamav -- \
   clamdscan --multiscan --fdpass -i /scandata/<your-folder>
 ```
 
 Test detection with the standard [EICAR](https://www.eicar.org/download-anti-malware-testfile/)
 file: drop it into a mounted folder and scan.
 
-### Scanning a non-NFS source
+### Using NFS: what to prepare and how to verify
 
-Disable the built-in NFS mount and provide your own volume:
+Set these values:
+
+```yaml
+scanData:
+  enabled: true
+  mountPath: /scandata
+  readOnly: true
+  nfs:
+    server: "nfs.example.local" # your NFS server IP/hostname
+    path: "/export/scan-data"   # your exported NFS path
+```
+
+How to find the correct NFS `server` and `path` from existing storage:
+
+1. List PVs and identify the target one:
+
+```bash
+kubectl get pv -o wide
+```
+
+2. Inspect the PV and read `spec.nfs.server` + `spec.nfs.path`:
+
+```bash
+kubectl get pv <pv-name> -o yaml
+```
+
+3. If you start from a PVC, resolve PV first:
+
+```bash
+kubectl get pvc -A
+kubectl get pvc -n <namespace> <pvc-name> -o jsonpath='{.spec.volumeName}{"\n"}'
+kubectl get pv <volume-name> -o yaml
+```
+
+Quick runtime checks after deploy:
+
+```bash
+kubectl get pods -n <clamav-namespace>
+kubectl exec -n <clamav-namespace> deploy/clamav -- ls -la /scandata
+kubectl exec -n <clamav-namespace> deploy/clamav -- clamdscan --multiscan --fdpass -i /scandata/<target-folder>
+```
+
+### Not using NFS: how to change values
+
+Disable the built-in NFS mount and provide your own volume via
+`extraVolumes`/`extraVolumeMounts` (example with PVC):
 
 ```yaml
 scanData:
@@ -94,6 +139,9 @@ extraVolumeMounts:
     readOnly: true
 ```
 
+You can also use other volume types (`hostPath`, `configMap`, `emptyDir`, etc.)
+in `extraVolumes` as needed by your environment.
+
 ## Rootless (hardening)
 
 By default the image entrypoint `/init` starts as root to `chown
@@ -106,7 +154,7 @@ See the [non-root section of the docs](https://docs.clamav.net/manual/Installing
 
 This is a standard Helm chart, so point an ArgoCD `Application` at it with a
 Helm source, or render it (`helm template`) into a raw-manifest repo if your
-  ApplicationSet uses a git directory generator.
+ApplicationSet uses a git directory generator.
 
 ## Source
 

@@ -15,7 +15,7 @@ fullnameOverride: "clamav"
 # create=true lets the chart create the namespace.
 # Set to false if your platform (e.g. ArgoCD) already manages it.
 namespace:
-  name: clamav-dev-ns
+  name: clamav
   create: true
 
 replicaCount: 1
@@ -33,7 +33,7 @@ image:
 imagePullSecrets: []
 
 # Container timezone.
-timezone: "Asia/Bangkok"
+timezone: "UTC"
 
 serviceAccount:
   create: true
@@ -133,13 +133,15 @@ livenessProbe:
 # ----- scan data volume -----
 # Mount the folder/PVC you want to scan as read-only at /scandata, then run:
 #   kubectl exec ... -- clamdscan --multiscan --fdpass -i /scandata/<path>
+# Disabled by default: set enabled=true and fill in your own NFS server/path,
+# or disable this and use extraVolumes/extraVolumeMounts for a PVC/hostPath.
 scanData:
-  enabled: true
+  enabled: false
   mountPath: /scandata
   readOnly: true
   nfs:
-    server: "10.104.9.121"
-    path: "/data"
+    server: "nfs.example.local"
+    path: "/export/scan-data"
 
 # ----- escape hatches -----
 extraVolumes: []
