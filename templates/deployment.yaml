@@ -67,7 +67,8 @@ spec:
           {{- if .Values.startupProbe.enabled }}
           startupProbe:
             exec:
-              command: ["clamdcheck.sh"]
+              command:
+                {{- toYaml .Values.probeCommand | nindent 16 }}
             failureThreshold: {{ .Values.startupProbe.failureThreshold }}
             periodSeconds: {{ .Values.startupProbe.periodSeconds }}
             timeoutSeconds: {{ .Values.startupProbe.timeoutSeconds }}
@@ -75,7 +76,8 @@ spec:
           {{- if .Values.readinessProbe.enabled }}
           readinessProbe:
             exec:
-              command: ["clamdcheck.sh"]
+              command:
+                {{- toYaml .Values.probeCommand | nindent 16 }}
             periodSeconds: {{ .Values.readinessProbe.periodSeconds }}
             timeoutSeconds: {{ .Values.readinessProbe.timeoutSeconds }}
             failureThreshold: {{ .Values.readinessProbe.failureThreshold }}
@@ -83,7 +85,8 @@ spec:
           {{- if .Values.livenessProbe.enabled }}
           livenessProbe:
             exec:
-              command: ["clamdcheck.sh"]
+              command:
+                {{- toYaml .Values.probeCommand | nindent 16 }}
             periodSeconds: {{ .Values.livenessProbe.periodSeconds }}
             timeoutSeconds: {{ .Values.livenessProbe.timeoutSeconds }}
             failureThreshold: {{ .Values.livenessProbe.failureThreshold }}

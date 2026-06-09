@@ -113,7 +113,12 @@ podSecurityContext: {}
 # ----- probes -----
 # On first start clamd must load the DB into RAM (and may wait for the first
 # freshclam run), so the startup probe allows ~10 minutes.
-# Uses the image's own clamdcheck.sh (Alpine has no bash and maybe no nc).
+# We intentionally avoid clamdcheck.sh here because some environments return
+# empty output for `nc localhost 3310`; using explicit IPv4 + timeout is stable.
+probeCommand:
+  - sh
+  - -c
+  - echo PING | nc -w3 127.0.0.1 3310 | grep -q PONG
 startupProbe:
   enabled: true
   failureThreshold: 60
