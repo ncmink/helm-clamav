@@ -28,7 +28,7 @@ image:
   # in-container freshclam keeps it updated afterwards.
   # Avoid latest/stable in prod so you control the feature release.
   tag: "1.4"
-  pullPolicy: IfNotPresent
+  pullPolicy: Always
 
 imagePullSecrets: []
 
